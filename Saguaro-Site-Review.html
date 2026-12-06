@@ -101,26 +101,25 @@ body{display:flex;flex-direction:column;height:100vh;height:100dvh;font:14px/1.4
       <button type="button" class="rv-btn rv-ghost" id="rv-flags-btn" aria-pressed="false" title="Show or hide the review highlights">Highlights: Off</button>
       <span class="rv-count" id="rv-count">No changes yet</span>
       <span class="rv-msg" id="rv-msg" aria-live="polite"></span>
-      <button type="button" class="rv-btn rv-primary" id="rv-generate">Generate edit list</button>
+      <button type="button" class="rv-btn rv-ghost" id="rv-generate" title="See the edits you have made so far">Review my edits</button>
       <button type="button" class="rv-btn rv-primary" id="rv-submit" title="Send your edits straight to the site owner">Submit edits</button>
       <button type="button" class="rv-btn rv-ghost" id="rv-reset">Reset all</button>
     </div>
   </div>
-  <div class="rv-howto" id="rv-howto"><span id="rv-howto-browse">Browse mode: links and buttons work like the real site. Switch to <b>Edit</b> to change text, mark items for removal, or add notes.</span><span id="rv-howto-edit" hidden>Click any text to edit it. Hover an item: <b class="rv-k rv-kx">×</b> marks it for removal (click again to undo), <b class="rv-k rv-kn">✎</b> adds a note, <b class="rv-k">↑</b> selects the larger block around it. Then press <b>Generate edit list</b> and send the list back.</span><span class="rv-legend" id="rv-legend"> Highlights: <i class="rv-chip rv-c-wordy">Wordy</i> <i class="rv-chip rv-c-repeat">Repeats elsewhere</i> <i class="rv-chip rv-c-unnecessary">Possibly unnecessary</i> <i class="rv-chip rv-c-seo">New: SEO</i><span class="rv-lg-tip"> Click a label for the reason and, where there is one, a suggested shorter version.</span></span></div>
-  <div class="rv-warn" id="rv-warn" hidden>This browser isn't saving progress for files opened from disk. Keep this tab open and use <b>Generate edit list</b> before closing it.</div>
+  <div class="rv-howto" id="rv-howto"><span id="rv-howto-browse">Browse mode: links and buttons work like the real site. Switch to <b>Edit</b> to change text, mark items for removal, or add notes.</span><span id="rv-howto-edit" hidden>Click any text to edit it. Hover an item: <b class="rv-k rv-kx">×</b> marks it for removal (click again to undo), <b class="rv-k rv-kn">✎</b> adds a note, <b class="rv-k">↑</b> selects the larger block around it. When you are done, press <b>Submit edits</b> to send them.</span><span class="rv-legend" id="rv-legend"> Highlights: <i class="rv-chip rv-c-wordy">Wordy</i> <i class="rv-chip rv-c-repeat">Repeats elsewhere</i> <i class="rv-chip rv-c-unnecessary">Possibly unnecessary</i> <i class="rv-chip rv-c-seo">New: SEO</i><span class="rv-lg-tip"> Click a label for the reason and, where there is one, a suggested shorter version.</span></span></div>
+  <div class="rv-warn" id="rv-warn" hidden>This browser isn't saving progress for files opened from disk. Keep this tab open and press <b>Submit edits</b> before closing it.</div>
 </header>
 <main id="rv-stage"></main>
 
 <div class="rv-modal" id="rv-report-modal" hidden role="dialog" aria-modal="true" aria-labelledby="rv-report-title">
   <div class="rv-card rv-card-wide">
-    <div class="rv-card-head"><h2 id="rv-report-title">Edit list</h2><button type="button" class="rv-close" data-close aria-label="Close">×</button></div>
+    <div class="rv-card-head"><h2 id="rv-report-title">Your pending edits</h2><button type="button" class="rv-close" data-close aria-label="Close">×</button></div>
     <p class="rv-summary" id="rv-summary"></p>
     <pre id="rv-report" tabindex="0"></pre>
     <div class="rv-card-foot">
-      <span class="rv-status" id="rv-status" aria-live="polite"></span>
+      <span class="rv-spacer"></span>
       <button type="button" class="rv-btn rv-ghost-dark" data-close>Close</button>
-      <button type="button" class="rv-btn rv-ghost-dark" id="rv-download">Download .txt</button>
-      <button type="button" class="rv-btn rv-primary" id="rv-copy">Copy to clipboard</button>
+      <button type="button" class="rv-btn rv-primary" id="rv-report-submit">Submit edits</button>
     </div>
   </div>
 </div>
@@ -154,6 +153,9 @@ body{display:flex;flex-direction:column;height:100vh;height:100dvh;font:14px/1.4
     <p class="rv-note-loc" id="rv-flag-loc"></p>
     <div class="rv-flag-body" id="rv-flag-body"></div>
     <div class="rv-card-foot">
+      <button type="button" class="rv-btn rv-ghost-dark" id="rv-flag-dismiss">Dismiss flag</button>
+      <button type="button" class="rv-btn rv-ghost-dark" id="rv-flag-comment">Comment</button>
+      <span class="rv-spacer"></span>
       <button type="button" class="rv-btn rv-ghost-dark" data-close>Close</button>
       <button type="button" class="rv-btn rv-primary" id="rv-flag-apply" hidden>Use suggested text</button>
     </div>
@@ -172,13 +174,13 @@ var UIKEY = KEY + ':ui2';  // v2: defaults are Browse mode + highlights Off (old
 // ---------- storage ----------
 var storageOK = true;
 try { localStorage.setItem(KEY + ':t', '1'); localStorage.removeItem(KEY + ':t'); } catch (e) { storageOK = false; }
-function fresh() { return { edits: {}, removed: {}, notes: {} }; }
+function fresh() { return { edits: {}, removed: {}, notes: {}, dismissed: {}, accepted: {} }; }
 function loadState() {
   if (!storageOK) return fresh();
   try {
     var s = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!s || typeof s !== 'object') return fresh();
-    return { edits: s.edits || {}, removed: s.removed || {}, notes: s.notes || {} };
+    return { edits: s.edits || {}, removed: s.removed || {}, notes: s.notes || {}, dismissed: s.dismissed || {}, accepted: s.accepted || {} };
   } catch (e) { return fresh(); }
 }
 var S = loadState();
@@ -235,6 +237,7 @@ var OVERLAY_CSS = [
   '.fbox.seo{border-color:#14b8a6;background:rgba(20,184,166,.18)}',
   '.badge.fl{box-sizing:border-box;pointer-events:auto;cursor:pointer;z-index:5;display:block;overflow:hidden;text-overflow:ellipsis;font-weight:600;padding:0 8px;line-height:19px}',
   '.badge.fl b{font-weight:800}',
+  '.badge.fl.dis{opacity:.45}',
   '.badge.fl.wordy{background:#a16207}.badge.fl.repeat{background:#ea580c}.badge.fl.unnecessary{background:#7e22ce}.badge.fl.seo{background:#0f766e}',
   '.tools{position:fixed;z-index:10;display:flex;align-items:center;gap:4px;padding:4px;font:600 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}',
   '.tools[hidden]{display:none}',
@@ -462,8 +465,9 @@ function badge(v, cls, text, g, slot, onClick) {
 function flagBadge(v, r, el, g) {
   var f = v.p.flags[r];
   var b = v.doc.createElement('div');
-  b.className = 'badge fl ' + f.type;
-  var lab = v.doc.createElement('b'); lab.textContent = f.label; b.appendChild(lab);
+  var dis = !!S.dismissed[r];
+  b.className = 'badge fl ' + f.type + (dis ? ' dis' : '');
+  var lab = v.doc.createElement('b'); lab.textContent = (dis ? 'Dismissed: ' : '') + f.label; b.appendChild(lab);
   b.appendChild(v.doc.createTextNode(' ' + clip(f.reason, 90)));
   b.title = f.label + ': ' + f.reason + (f.suggest ? '\nSuggested: ' + f.suggest : '');
   if (g.fx) b.style.position = 'fixed';
@@ -620,7 +624,8 @@ function updateCounts() {
   for (var k in views) {
     var v = views[k];
     var n = liveEdits(v).length + v.order.filter(function (r) { return S.removed[r]; }).length +
-            v.order.filter(function (r) { return S.notes[r] != null; }).length;
+            v.order.filter(function (r) { return S.notes[r] != null; }).length +
+            v.order.filter(function (r) { return S.dismissed[r] && v.p.flags && v.p.flags[r]; }).length;
     total += n;
     var dot = v.tab.querySelector('.rv-dot'); dot.hidden = !n; dot.textContent = n ? String(n) : '';
   }
@@ -675,13 +680,27 @@ function openFlag(v, r) {
     s.appendChild(document.createTextNode(f.suggest)); body.appendChild(s);
   }
   document.getElementById('rv-flag-apply').hidden = !(f.suggest && el.getAttribute('data-rv') === 't');
+  document.getElementById('rv-flag-dismiss').textContent = S.dismissed[r] ? 'Undo dismiss' : 'Dismiss flag';
   flagModal.hidden = false;
 }
 document.getElementById('rv-flag-apply').addEventListener('click', function () {
   if (!flagTarget) return;
   var v = flagTarget.v, el = v.els[flagTarget.r], f = v.p.flags[flagTarget.r];
-  el.textContent = f.suggest; recordEdit(v, el, true);
+  el.textContent = f.suggest; S.accepted[flagTarget.r] = 1; delete S.dismissed[flagTarget.r]; recordEdit(v, el, true);
+  flagModal.hidden = true; flagTarget = null; updateCounts();
+});
+document.getElementById('rv-flag-dismiss').addEventListener('click', function () {
+  if (!flagTarget) return;
+  var r = flagTarget.r, v = flagTarget.v;
+  if (S.dismissed[r]) delete S.dismissed[r]; else S.dismissed[r] = 1;
+  save(); v.render(); updateCounts();
   flagModal.hidden = true; flagTarget = null;
+});
+document.getElementById('rv-flag-comment').addEventListener('click', function () {
+  if (!flagTarget) return;
+  var v = flagTarget.v, el = v.els[flagTarget.r];
+  flagModal.hidden = true; flagTarget = null;
+  openNote(v, el);
 });
 flagModal.addEventListener('click', function (e) { if (e.target === flagModal || e.target.closest('[data-close]')) { flagModal.hidden = true; flagTarget = null; } });
 var flagsBtn = document.getElementById('rv-flags-btn');
@@ -716,14 +735,14 @@ function buildReport() {
     var E = liveEdits(v);
     var R = v.order.filter(function (r) { return S.removed[r]; });
     var N = v.order.filter(function (r) { return S.notes[r] != null; });
-    var F = v.order.filter(function (r) { return v.p.flags && v.p.flags[r]; });
+    var F = v.order.filter(function (r) { return v.p.flags && v.p.flags[r] && S.dismissed[r]; });
     if (!E.length && !R.length && !N.length && !F.length) return;
     pagesTouched++; tot.e += E.length; tot.r += R.length; tot.n += N.length; tot.f += F.length;
     var parts = [];
     if (E.length) parts.push(plural(E.length, 'text edit', 'text edits'));
     if (R.length) parts.push(plural(R.length, 'removal', 'removals'));
     if (N.length) parts.push(plural(N.length, 'note', 'notes'));
-    if (F.length) parts.push(plural(F.length, 'review flag', 'review flags'));
+    if (F.length) parts.push(plural(F.length, 'dismissed flag', 'dismissed flags'));
     var head = p.title.toUpperCase() + ' PAGE  (' + parts.join(', ') + ')';
     out.push('', head, Array(head.length + 1).join('='));
     if (E.length) {
@@ -754,7 +773,7 @@ function buildReport() {
       });
     }
     if (F.length) {
-      out.push('', 'REVIEW FLAGS (pre-filled: wordy, repeated, possibly unnecessary, or new SEO copy)');
+      out.push('', 'DISMISSED REVIEW FLAGS (reviewer says leave as is)');
       F.forEach(function (r, i) {
         var f = v.p.flags[r], kind = v.els[r].getAttribute('data-rv');
         out.push((i + 1) + '. [' + f.label + '] ' + locationOf(v, r));
@@ -766,7 +785,7 @@ function buildReport() {
   });
   var total = tot.e + tot.r + tot.n + tot.f;
   var summary = total
-    ? plural(tot.e, 'text edit', 'text edits') + ', ' + plural(tot.r, 'removal', 'removals') + ', ' + plural(tot.n, 'note', 'notes') + ', ' + plural(tot.f, 'review flag', 'review flags') + ' across ' + plural(pagesTouched, 'page', 'pages')
+    ? plural(tot.e, 'text edit', 'text edits') + ', ' + plural(tot.r, 'removal', 'removals') + ', ' + plural(tot.n, 'note', 'notes') + ', ' + plural(tot.f, 'dismissed flag', 'dismissed flags') + ' across ' + plural(pagesTouched, 'page', 'pages')
     : 'No changes marked yet';
   var now = new Date();
   var header = [
@@ -774,19 +793,16 @@ function buildReport() {
     'Generated: ' + now.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + '   (site version ' + DATA.build.commit + ')',
     'Summary: ' + summary + '.'
   ];
-  if (!total) header.push('', 'Nothing has been changed yet. Click text on a page to edit it, or hover an item and press the × to mark it for removal, then generate the list again.');
+  if (!total) header.push('', 'Nothing has been changed yet. Click text on a page to edit it, or hover an item and press the × to mark it for removal, then check again.');
   return { text: header.concat(out).join('\n') + '\n', total: total, summary: summary };
 }
 var reportModal = document.getElementById('rv-report-modal');
-var lastReport = null;
 document.getElementById('rv-generate').addEventListener('click', function () {
   for (var k in views) { var a = views[k].doc.activeElement; if (a && a.blur) a.blur(); }
-  lastReport = buildReport();
-  document.getElementById('rv-report').textContent = lastReport.text;
-  document.getElementById('rv-summary').textContent = lastReport.total ? lastReport.summary + '.' : 'No changes yet. The list will fill in as you edit.';
-  document.getElementById('rv-copy').disabled = !lastReport.total;
-  document.getElementById('rv-download').disabled = !lastReport.total;
-  document.getElementById('rv-status').textContent = '';
+  var rep = buildReport();
+  document.getElementById('rv-report').textContent = rep.text;
+  document.getElementById('rv-summary').textContent = rep.total ? rep.summary + '. Press Submit edits to send them.' : 'No changes yet. The list will fill in as you edit.';
+  document.getElementById('rv-report-submit').disabled = !rep.total;
   reportModal.hidden = false;
 });
 // ---------- submit to the feedback server ----------
@@ -805,9 +821,19 @@ function buildItems() {
       var kind = v.els[r].getAttribute('data-rv');
       items.push({ type: 'note', page: p.key, elementId: r, location: locationOf(v, r), originalText: (kind === 'i' || kind === 'f') ? v.p.meta[r][2] : (v.orig[r].text || ''), newText: '', comment: S.notes[r] });
     });
+    // review flags: only ones the reviewer touched. Accepted / edited / commented / removed flags ride on
+    // that real item as context; a dismissed flag is its own 'flag' item.
     v.order.filter(function (r) { return v.p.flags && v.p.flags[r]; }).forEach(function (r) {
       var f = v.p.flags[r], kind = v.els[r].getAttribute('data-rv');
-      items.push({ type: 'flag', page: p.key, elementId: r, location: locationOf(v, r), originalText: (kind === 'i' || kind === 'f') ? v.p.meta[r][2] : (v.orig[r].text || ''), newText: f.suggest || '', comment: '[' + f.label + '] ' + f.reason });
+      var tag = 'Review flag [' + f.label + ']: ' + f.reason;
+      items.forEach(function (it) {
+        if (it.page !== p.key || it.elementId !== r || it.type === 'flag') return;
+        var how = it.type === 'edit' ? (S.accepted[r] && it.newText === f.suggest ? 'accepted the suggested text' : 'edited') : it.type === 'note' ? 'commented' : 'marked for removal';
+        it.comment = (it.comment ? it.comment + '\n' : '') + tag + ' (reviewer ' + how + ')';
+      });
+      if (S.dismissed[r]) {
+        items.push({ type: 'flag', page: p.key, elementId: r, location: locationOf(v, r), originalText: (kind === 'i' || kind === 'f') ? v.p.meta[r][2] : (v.orig[r].text || ''), newText: '', comment: '[' + f.label + '] Dismissed by reviewer (leave as is). Flag reason: ' + f.reason });
+      }
     });
   });
   return items;
@@ -816,48 +842,20 @@ var msgTimer = null;
 function barMsg(t) { var m = document.getElementById('rv-msg'); m.textContent = t; clearTimeout(msgTimer); msgTimer = setTimeout(function () { m.textContent = ''; }, 5000); }
 var submitBtn = document.getElementById('rv-submit');
 if (!document.getElementById('rv-feedback-js')) submitBtn.hidden = true;
-submitBtn.addEventListener('click', function () {
+function submitEdits() {
   for (var k in views) { var a = views[k].doc.activeElement; if (a && a.blur) a.blur(); }
   var items = buildItems();
-  if (!items.some(function (i) { return i.type !== 'flag'; })) { barMsg('Nothing to submit yet. Make an edit, removal or note first.'); return; }
-  if (!window.SiteFeedback) { barMsg('The feedback service did not load. Use Generate edit list and send the text instead.'); return; }
+  if (!items.length) { barMsg('Nothing to submit yet. Make an edit, removal or note first.'); return; }
+  if (!window.SiteFeedback) { barMsg('The feedback service did not load. Check your connection and reload the page.'); return; }
   window.SiteFeedback.open({
     buildId: DATA.build.id,
     pageUrl: location.href,
     getPayload: function () { return { items: items, text: buildReport().text }; },
     onSuccess: function (res) { barMsg('Submitted (reference #' + res.id + ')'); }
   });
-});
-
-function status(t) { var s = document.getElementById('rv-status'); s.textContent = t; clearTimeout(status.t); status.t = setTimeout(function () { s.textContent = ''; }, 4000); }
-function fallbackCopy(text) {
-  var ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
-  var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-  document.body.removeChild(ta);
-  return ok;
 }
-document.getElementById('rv-copy').addEventListener('click', function () {
-  if (!lastReport) return;
-  var text = lastReport.text;
-  var done = function () { status('Copied. Paste it into an email.'); };
-  var fail = function () {
-    if (fallbackCopy(text)) done();
-    else { status('Copy was blocked. Select the text above and copy it.'); var sel = window.getSelection(), rg = document.createRange(); rg.selectNodeContents(document.getElementById('rv-report')); sel.removeAllRanges(); sel.addRange(rg); }
-  };
-  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fail); else fail();
-});
-document.getElementById('rv-download').addEventListener('click', function () {
-  if (!lastReport) return;
-  var blob = new Blob([lastReport.text.replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' });
-  var a = document.createElement('a');
-  var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
-  a.href = URL.createObjectURL(blob);
-  a.download = 'Saguaro-site-edits-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.txt';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-  status('Downloaded ' + a.download);
-});
+submitBtn.addEventListener('click', submitEdits);
+document.getElementById('rv-report-submit').addEventListener('click', function () { reportModal.hidden = true; submitEdits(); });
 
 // ---------- SEO tags panel ----------
 var seoModal = document.getElementById('rv-seo-modal');
@@ -879,7 +877,7 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') { if (!seoModal.hidden) seoModal.hidden = true; else if (!flagModal.hidden) flagModal.hidden = true; else if (!noteModal.hidden) closeNote(); else reportModal.hidden = true; }
 });
 document.getElementById('rv-reset').addEventListener('click', function () {
-  if (!window.confirm('Reset all edits, removals and notes on every page?\n\nThis cannot be undone. Generate the edit list first if you want to keep a copy.')) return;
+  if (!window.confirm('Reset all edits, removals and notes on every page?\n\nThis cannot be undone. Press Submit edits first if you want to send them.')) return;
   S = fresh();
   try { localStorage.removeItem(KEY); } catch (e) {}
   save(true);
